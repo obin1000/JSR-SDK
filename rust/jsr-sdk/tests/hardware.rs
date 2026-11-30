@@ -7,7 +7,7 @@
 //! `JSR_TEST_DEVICE_SERIALS` to a comma-separated list of serial numbers to
 //! use others, as for the C and C++ integration tests (test/common/TestDevices.h).
 use jsr_sdk::{Manager, PulserReceiverId, ReceiverMode, Result};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -160,46 +160,55 @@ fn a_recreated_manager_reopens_the_device() {
 }
 
 /// #14: replacing callbacks while the device raises events, from SDK
-/// threads. A replaced callback must never run again.
+/// threads. Once the call that replaced a callback returns, that callback
+/// must never run again. (Until then it may: it is still the installed one.)
 #[test]
 #[ignore = "needs a real pulser-receiver"]
 fn replacing_callbacks_while_the_device_raises_events_is_safe() {
     let _lock = device_lock();
     let (mut manager, _) = open_device();
-    let current = Arc::new(AtomicUsize::new(0));
     let calls = Arc::new(AtomicUsize::new(0));
     let stale = Arc::new(AtomicUsize::new(0));
     let changes = toggle(&manager).unwrap();
 
+    // A callback that counts its calls, and counts a call as stale once its
+    // flag says it was replaced.
+    let counting = |retired: &Arc<AtomicBool>| {
+        let (flag, count, stale) = (Arc::clone(retired), Arc::clone(&calls), Arc::clone(&stale));
+        move || {
+            count.fetch_add(1, Ordering::SeqCst);
+            if flag.load(Ordering::SeqCst) {
+                stale.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+    };
+    let mut status_flag: Option<Arc<AtomicBool>> = None;
+    let mut notify_flag: Option<Arc<AtomicBool>> = None;
+
     let end = Instant::now() + Duration::from_secs(10);
-    let mut generation = 0;
+    let mut replacements = 0;
     let mut next_change = Instant::now();
     let mut next_discovery = Instant::now();
     while Instant::now() < end {
-        generation += 1;
-        current.store(generation, Ordering::SeqCst);
-        // Each callback knows its generation; a call from an older one is stale.
-        let (cur, cnt, stl) = (Arc::clone(&current), Arc::clone(&calls), Arc::clone(&stale));
-        manager
-            .set_status_callback(move |_| {
-                cnt.fetch_add(1, Ordering::SeqCst);
-                if cur.load(Ordering::SeqCst) != generation {
-                    stl.fetch_add(1, Ordering::SeqCst);
-                }
-            })
-            .unwrap();
-        let (cur, cnt, stl) = (Arc::clone(&current), Arc::clone(&calls), Arc::clone(&stale));
-        manager
-            .set_notify_callback(move |_| {
-                cnt.fetch_add(1, Ordering::SeqCst);
-                if cur.load(Ordering::SeqCst) != generation {
-                    stl.fetch_add(1, Ordering::SeqCst);
-                }
-            })
-            .unwrap();
+        replacements += 1;
+        let flag = Arc::new(AtomicBool::new(false));
+        let call = counting(&flag);
+        manager.set_status_callback(move |_| call()).unwrap();
+        // The replacing call returned: the old callback is retired now.
+        if let Some(old) = status_flag.replace(flag) {
+            old.store(true, Ordering::SeqCst);
+        }
+
+        let flag = Arc::new(AtomicBool::new(false));
+        let call = counting(&flag);
+        manager.set_notify_callback(move |_| call()).unwrap();
+        if let Some(old) = notify_flag.replace(flag) {
+            old.store(true, Ordering::SeqCst);
+        }
+
         if let Some((set_other, restore)) = &changes {
             if Instant::now() >= next_change {
-                if generation % 2 == 0 {
+                if replacements % 2 == 0 {
                     set_other(&manager)
                 } else {
                     restore(&manager)
@@ -216,17 +225,22 @@ fn replacing_callbacks_while_the_device_raises_events_is_safe() {
     }
     manager.remove_status_callback().unwrap();
     manager.remove_notify_callback().unwrap();
+    for flag in status_flag.iter().chain(notify_flag.iter()) {
+        flag.store(true, Ordering::SeqCst);
+    }
     if let Some((_, restore)) = &changes {
         restore(&manager).unwrap();
     }
+    // Events still in flight must not reach the removed callbacks either.
+    sleep(Duration::from_millis(500));
     println!(
-        "{generation} replacements, {} calls",
+        "{replacements} replacements, {} calls",
         calls.load(Ordering::SeqCst)
     );
     assert_eq!(
         stale.load(Ordering::SeqCst),
         0,
-        "a replaced callback ran again (#14)"
+        "a replaced or removed callback ran after the call that replaced it returned (#14)"
     );
     assert!(
         calls.load(Ordering::SeqCst) > 0,

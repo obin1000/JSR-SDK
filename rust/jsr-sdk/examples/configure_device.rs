@@ -56,10 +56,10 @@ fn main() -> Result<()> {
     );
 
     // What it is.
-    for line in manager.get_info()? {
-        if !line.is_empty() {
-            println!("  {line}");
-        }
+    // The info list alternates names and values.
+    for pair in manager.get_info()?.chunks(2) {
+        let value = pair.get(1).map(String::as_str).unwrap_or("");
+        println!("  {}: {value}", pair[0]);
     }
 
     // What it supports.
