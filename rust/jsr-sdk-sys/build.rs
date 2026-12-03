@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 /// The release downloaded without `JSR_SDK_DIR`, and the SHA-256 of its zip.
-const SDK_RELEASE: &str = "1.0.0";
-const SDK_SHA256: &str = "c70094eb6eb54763cf77db024d620c817e84a029f99ef5436373cdc7ac64e497";
+const SDK_RELEASE: &str = "1.1.0";
+const SDK_SHA256: &str = "d054055288cc3a4adeab42b15de242d368ac078c3a3578df8c12848b0ad6c891";
 const RELEASES_URL: &str = "https://github.com/obin1000/JSR-SDK/releases/download";
 
 fn main() {
