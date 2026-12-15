@@ -1,8 +1,14 @@
 # Changelog
 Notable changes per release. Changes that can break a build or change behaviour come first in each release. Releases before 0.12.0 are on the [releases page](https://github.com/obin1000/JSR-SDK/releases).
 
-## Unreleased
+## 1.1.1 (2026-12-15)
+The same DLL and headers as 1.1.0; only the CMake package changed.
+
+### Fixed
+- **`jsr_sdk_copy_runtime()` copes with copies at the same time** (#56). When several programs in a parallel build copied the DLLs into the same folder, a copy could fail with "Permission denied" because another copy had the file open. The copy now waits for the file and tries again, for up to 10 seconds, and skips files that are already up to date.
+
 ### Added
+- **C and C++ examples** (#53). `examples/` has small programs for `jsr_sdk.h` and `jsr_sdk.hpp`: listing devices, driving the simulator without hardware, and events. They build with `find_package(JSR-SDK)` against a release; see `examples/README.md`. CI builds and runs them with every supported compiler.
 - **Rust crates** (#51, #54, #55). `jsr-sdk` is a Rust API over the C API: a `Manager` with every SDK method in snake_case, `Result` errors with the SDK's code and message, Rust enums, and closure callbacks. `jsr-sdk-sys` has the raw bindings, generated from `jsr_sdk.h`. The build script downloads JSR-SDK 1.1.0 (or uses `JSR_SDK_DIR`) and puts the DLLs where `cargo run` and `cargo test` find them. Use them as a git dependency for now; see `rust/README.md`, and `cargo run --example simulator` to try them without hardware.
 
 ## 1.1.0 (2026-11-30)
