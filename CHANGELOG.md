@@ -1,6 +1,10 @@
 # Changelog
 Notable changes per release. Changes that can break a build or change behaviour come first in each release. Releases before 0.12.0 are on the [releases page](https://github.com/obin1000/JSR-SDK/releases).
 
+## Unreleased
+### Added
+- **Rust crates** (#51, #54, #55). `jsr-sdk` is a Rust API over the C API: a `Manager` with every SDK method in snake_case, `Result` errors with the SDK's code and message, Rust enums, and closure callbacks. `jsr-sdk-sys` has the raw bindings, generated from `jsr_sdk.h`. The build script downloads JSR-SDK 1.1.0 (or uses `JSR_SDK_DIR`) and puts the DLLs where `cargo run` and `cargo test` find them. Use them as a git dependency for now; see `rust/README.md`, and `cargo run --example simulator` to try them without hardware.
+
 ## 1.1.0 (2026-11-30)
 ### Added
 - **The DLLs work from any folder** (#52). `JSR-SDK.dll` now finds `JSRDotNETSDK.dll` and the plugins' dependencies next to itself, not only next to the program, so the DLLs can be found through `PATH` or loaded from another language. Programs with the DLLs next to them behave as before. Tested on a PureView HB4 with MSVC and MinGW GCC, with the DLLs in a folder of their own.
